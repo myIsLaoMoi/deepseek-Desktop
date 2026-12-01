@@ -19,7 +19,7 @@ description: 工作区 deepseek-Desktop：基于官方 chat-demo 改造的 DeepS
 - `app/android/`：Capacitor 生成的 Android 工程，applicationId `io.github.mylao.deepseek`，minSdk 22 / targetSdk 34。
 - `app/capacitor.config.json`：**必须用 JSON，不能用 .ts**（见坑 1）。
 - `app/scripts/make-assets.mjs`：用 sharp 把 `assets/*.svg` 渲成 icon/splash PNG；再 `npx capacitor-assets generate --android`。
-- `~/workspace/DeepSeek-1.0.apk`：已构建并验证的 release 包。
+- `~/workspace/DeepSeek-1.2.apk`：已构建并验证的 release 包（versionCode 2 / versionName 1.2，package 名不变，同一 keystore 可覆盖升级）。
 
 ## 构建流程
 ```bash
@@ -58,8 +58,16 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk ANDROID_HOME=/root/android/sdk \
 - `MessageList` 分页渲染：首屏最近 `PAGE_SIZE=40` 条，向上滚到距顶部 160px 内自动补载并保持滚动位置；切换会话用 `key={session.id}` 重置分页。
 - 移动端 Modal 去掉了 `backdrop-filter` 全屏模糊；弹窗与抽屉使用 0.16–0.18s 的 transform/opacity 入场动画。
 
+## 用量与费用（2026-12 新增）
+- `src/services/chat/usage.ts`：按最近一次请求的 usage 统计缓存命中/未命中/输出 token，按官方人民币价目表估算费用。
+- 人民币价（元/百万 token）：Flash 闲时 0.02 / 1 / 4，高峰 0.04 / 2 / 8；Pro 闲时 0.15 / 4.5 / 13.5，高峰 0.3 / 9 / 27。
+- 高峰为北京时间工作日 09:00–12:00、14:00–18:00；法定节假日未单独排除。每条 `AssistantMessage` 新增可选 `usageAt`（最近一次请求开始时间）用于按时段计价，旧记录回退 `createdAt`。
+- `UsageSummary` 组件显示「36,360 tokens · 约 ¥0.0056」样式的用量条，点击弹窗展示本条明细与会话累计（会跨分支累加，含所有实际发出的请求）。
+- 重新生成改为先弹确认框，确认后才调用 `regenerateReply`；原回答作为版本保留。
+
 ## 已知限制
 - 用户未在真机复验前，WebView 内 blob: 预览 PDF/图片已改为分享面板；若某个路径仍走 `<a download>` 会无效。
 - 签名用的是自签名 keystore（`app/android/app/release.keystore`，已 gitignore），口令 `deepseek123`；换机重装需同一个 keystore 才能覆盖升级。
 - 搜索/文件/语音等全家桶能力只在 `deepseek-flash` 上可用。
+- 续写（continueReply）后 `usage` 只保留最后一次请求，会话累计会把一条续写回答按最后一次请求计费，偏低估。
 - Pro 不支持图片；带图片的历史会话切换到 Pro 后发送会被客户端拦截并提示切回 Flash。

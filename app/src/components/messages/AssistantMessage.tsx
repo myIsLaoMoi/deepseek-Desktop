@@ -1,6 +1,6 @@
 import { useTranslate } from '../../i18n/index.js'
 import clsx from 'clsx'
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import { IconRefreshOutline16, IconWarningOutline16 } from '../base/icons.js'
 import { describeReply } from '../../services/chat/describe.js'
 import { canContinueReply } from '../../services/chat/reply.js'
@@ -10,12 +10,14 @@ import type { AssistantMessage as AssistantMessageType } from '../../services/ch
 import { openSettings } from '../settings/settingsDialogState.js'
 import { IconButton } from '../base/IconButton.js'
 import { Button } from '../base/Button.js'
+import { Modal } from '../base/Modal.js'
 import { Markdown } from '../markdown/Markdown.js'
 import { SiteThumbnails } from '../search/SiteLogo.js'
 import { toggleSearchPanel, useSearchPanel } from '../search/searchPanelState.js'
 import { ReadAloudButton } from './ReadAloudButton.js'
 import { CopyButton } from './CopyButton.js'
 import { ReplyArea } from './ReplyArea.js'
+import { UsageSummary } from './UsageSummary.js'
 import { useReplyView } from './useReplyView.js'
 import {
   BranchSwitcher,
@@ -44,6 +46,7 @@ export const AssistantMessage = memo(function AssistantMessage({
   onSelectVersion: SelectMessageVersion
 }) {
   const t = useTranslate()
+  const [confirmingRegenerate, setConfirmingRegenerate] = useState(false)
   const view = useReplyView(message, streaming)
   const panelEntry = useSearchPanel((state) => state.entry)
   const notice = streaming ? null : describeReply(message)
@@ -151,12 +154,12 @@ export const AssistantMessage = memo(function AssistantMessage({
               tooltip={t('regenerate')}
               tooltipPlacement="bottom"
               disabled={busy || refused}
-              onClick={() => {
-                stopReadAloud()
-                regenerateReply(sessionId, message.id)
-              }}
+              onClick={() => setConfirmingRegenerate(true)}
             />
           </div>
+          {!streaming && message.usage ? (
+            <UsageSummary sessionId={sessionId} message={message} />
+          ) : null}
           {isLast && canContinueReply(message) ? (
             <Button
               variant="outlined"
@@ -173,6 +176,31 @@ export const AssistantMessage = memo(function AssistantMessage({
           ) : null}
         </div>
       )}
+      {confirmingRegenerate ? (
+        <Modal
+          title={t('regenerateConfirmTitle')}
+          closable
+          onClose={() => setConfirmingRegenerate(false)}
+          footer={
+            <>
+              <Button variant="outlined" onClick={() => setConfirmingRegenerate(false)}>
+                {t('cancel')}
+              </Button>
+              <Button
+                onClick={() => {
+                  setConfirmingRegenerate(false)
+                  stopReadAloud()
+                  regenerateReply(sessionId, message.id)
+                }}
+              >
+                {t('confirm')}
+              </Button>
+            </>
+          }
+        >
+          {t('regenerateConfirmDescription')}
+        </Modal>
+      ) : null}
     </div>
   )
 })

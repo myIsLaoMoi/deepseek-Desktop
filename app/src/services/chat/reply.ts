@@ -79,7 +79,7 @@ export const applyEvent = (
     reply.status === 'streaming' ? reply : { ...reply, status: 'streaming' }
   switch (event.type) {
     case 'message_start':
-      return { ...next, usage: event.message.usage ?? next.usage }
+      return { ...next, usage: event.message.usage ?? next.usage, usageAt: now }
     case 'content_block_start': {
       blockIndexes.delete(event.index)
       const block = toReplyBlock(event.content_block, now)
@@ -130,6 +130,7 @@ export const applyEvent = (
         stopReason: event.delta.stop_reason,
         stopDetails: event.delta.stop_details,
         usage: event.usage ?? next.usage,
+        usageAt: next.usageAt ?? now,
       }
     default:
       return next

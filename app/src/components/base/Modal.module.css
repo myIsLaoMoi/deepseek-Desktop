@@ -8,9 +8,23 @@
   justify-content: center;
   background-color: rgba(0, 0, 0, var(--overlay-opacity));
   backdrop-filter: blur(2px);
+  animation: overlay-in 0.16s ease-out;
 
   [data-ds-dark-theme] & {
     --overlay-opacity: 0.6;
+  }
+}
+
+/* 移动端全屏模糊在 WebView 上开销明显，改用纯半透明遮罩 */
+@media not all and (min-width: 768px) {
+  .overlay {
+    backdrop-filter: none;
+  }
+}
+
+@keyframes overlay-in {
+  from {
+    opacity: 0;
   }
 }
 
@@ -31,6 +45,21 @@
     0 0 1px 0 rgba(0, 0, 0, 0.2),
     0 0 4px 0 rgba(0, 0, 0, 0.02),
     0 12px 32px 0 rgba(0, 0, 0, 0.08);
+  animation: content-in 0.18s var(--ds-ease-in-out);
+}
+
+@keyframes content-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay,
+  .content {
+    animation: none;
+  }
 }
 
 .header {

@@ -247,7 +247,7 @@
   display: flex;
   flex: 1;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
   min-width: 0;
 }
 
@@ -262,7 +262,7 @@
   justify-content: center;
   gap: 4px;
   height: 34px;
-  padding: 0 12px;
+  padding: 0 10px;
   border-radius: 18px;
   border: 1px solid var(--dsw-alias-border-l2);
   background-color: transparent;
@@ -295,6 +295,17 @@
       background-color: var(--dsw-alias-button-ghost-active-hover);
     }
   }
+}
+
+.modelToggle {
+  gap: 2px;
+  padding: 0 8px;
+}
+
+/* 模型名与强度始终显示，窄屏只折叠深度思考与智能搜索的文字 */
+.modelLabel {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .right {

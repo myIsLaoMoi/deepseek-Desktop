@@ -24,11 +24,14 @@ import {
   isChineseBrowser,
   setLocale,
   setLocation,
+  setModel,
   setThemePreference,
+  setThinkingEffort,
   setTtsVoice,
   useSettings,
   type ThemePreference,
 } from '../../services/settings.js'
+import type { ChatModel, ThinkingEffort } from '../../services/api/types.js'
 import { useTranslate, type TranslationKey, type TranslationMessage } from '../../i18n/index.js'
 import { Button } from '../base/Button.js'
 import { Modal } from '../base/Modal.js'
@@ -104,6 +107,8 @@ const SettingsContent = ({
           {section === 'general' ? (
             <>
               <ApiKeyField editor={apiKeyEditor} />
+              <ModelSetting />
+              <ThinkingEffortSetting />
               <ThemeSetting />
               <LocaleSetting />
               <TtsVoiceSetting />
@@ -210,6 +215,53 @@ const useHistoryDelete = () => {
     },
     confirm,
   }
+}
+
+const ModelSetting = () => {
+  const t = useTranslate()
+  const model = useSettings((state) => state.model)
+  return (
+    <SettingCell
+      label={t('settingsModel')}
+      description={t('settingsModelHint')}
+      status={null}
+      action={
+        <Select<ChatModel>
+          ariaLabel={t('settingsModel')}
+          value={model}
+          options={[
+            { value: 'deepseek-flash', label: t('settingsModelFlash') },
+            { value: 'deepseek-v4-pro', label: t('settingsModelPro') },
+          ]}
+          onChange={setModel}
+        />
+      }
+    />
+  )
+}
+
+const ThinkingEffortSetting = () => {
+  const t = useTranslate()
+  const thinkingEffort = useSettings((state) => state.thinkingEffort)
+  return (
+    <SettingCell
+      label={t('settingsThinkingEffort')}
+      description={t('settingsThinkingEffortHint')}
+      status={null}
+      action={
+        <Select<ThinkingEffort>
+          ariaLabel={t('settingsThinkingEffort')}
+          value={thinkingEffort}
+          options={[
+            { value: 'low', label: t('thinkingEffortLow') },
+            { value: 'high', label: t('thinkingEffortHigh') },
+            { value: 'max', label: t('thinkingEffortMax') },
+          ]}
+          onChange={setThinkingEffort}
+        />
+      }
+    />
+  )
 }
 
 const LocationSetting = () => {

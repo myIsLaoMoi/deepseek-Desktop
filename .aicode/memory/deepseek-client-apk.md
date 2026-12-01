@@ -47,7 +47,19 @@ JAVA_HOME=/usr/lib/jvm/java-17-openjdk ANDROID_HOME=/root/android/sdk \
 3. **`mergeDebugJavaResource` 失败 `Failed to delete '/tmp/tempdir_*'`**：Capacitor 6 带 AGP **8.2.1**，其 apkzlib **未打补丁**（只有 8.7.2/8.9.2 打过）。补丁源码在 `/tmp/apkzlib-patch-821/`，已编译并 `jar uf` 写进 8.2.1 的 jar（备份为 `.jar.bak`）。补丁语义：`Files.deleteIfExists` + 最多 10 次、20ms 退避、文件不存在即视为成功。
 4. Gradle 必须 JDK 17、禁用 ./gradlew，见全局记忆 android-build-env。
 
+## 模型与思考强度（2026-12 新增）
+- 官方模型只有 `deepseek-flash` 与 `deepseek-v4-pro`；**Pro 不支持图片输入**，Flash 支持。
+- 思考强度走 Anthropic 兼容字段 `output_config: { effort: 'low' | 'high' | 'max' }`，默认 high；`thinking.budget_tokens` 会被服务端忽略。
+- 设置存 localStorage：`chat-demo:model`、`chat-demo:thinking-effort`；每条 `AssistantMessage` 记录 `model`/`effort`，续写沿用原回答的配置。
+- 输入框功能行：模型菜单（Flash/Pro）、深度思考菜单（关闭/低/高/极高，选中档位同时开启思考）、智能搜索；设置页「通用设置」也有模型与强度。
+- Pro 下添加图片会 toast 拦截；发送前还会检查当前分支历史里的图片，避免服务端 400。
+
+## 性能约定
+- `MessageList` 分页渲染：首屏最近 `PAGE_SIZE=40` 条，向上滚到距顶部 160px 内自动补载并保持滚动位置；切换会话用 `key={session.id}` 重置分页。
+- 移动端 Modal 去掉了 `backdrop-filter` 全屏模糊；弹窗与抽屉使用 0.16–0.18s 的 transform/opacity 入场动画。
+
 ## 已知限制
 - 用户未在真机复验前，WebView 内 blob: 预览 PDF/图片已改为分享面板；若某个路径仍走 `<a download>` 会无效。
 - 签名用的是自签名 keystore（`app/android/app/release.keystore`，已 gitignore），口令 `deepseek123`；换机重装需同一个 keystore 才能覆盖升级。
 - 搜索/文件/语音等全家桶能力只在 `deepseek-flash` 上可用。
+- Pro 不支持图片；带图片的历史会话切换到 Pro 后发送会被客户端拦截并提示切回 Flash。

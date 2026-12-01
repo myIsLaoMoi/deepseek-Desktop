@@ -1,13 +1,18 @@
 import clsx from 'clsx'
 import { memo, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import {
+  IconCheckOutline16,
+  IconChevronDownOutline14,
   IconGlobeLanguageOutline14,
   IconPaperclipOutline16,
   IconSendOutline16,
   IconStopFill16,
   IconThinkOutline14,
 } from '../base/icons.js'
-import { setSearch, setThinking, useSettings } from '../../services/settings.js'
+import { setModel, setSearch, setThinking, setThinkingEffort, useSettings } from '../../services/settings.js'
+import type { ChatModel } from '../../services/api/types.js'
+import { getVisibleMessages } from '../../services/chat/branches.js'
+import { Menu } from '../base/Menu.js'
 import { useIsMobile } from '../../app/viewport.js'
 import { sendMessage, stopReply, useChatStore } from '../../services/chat/store.js'
 import {
@@ -50,9 +55,12 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     (state) => sessionId !== null && Object.hasOwn(state.streaming, sessionId)
   )
   const thinking = useSettings((state) => state.thinking)
+  const thinkingEffort = useSettings((state) => state.thinkingEffort)
+  const model = useSettings((state) => state.model)
   const importingHistory = useChatStore((state) => state.importingHistory)
   const isMobile = useIsMobile()
   const search = useSettings((state) => state.search)
+  const proModel = model === 'deepseek-v4-pro'
   const fileInputRef = useRef<HTMLInputElement>(null)
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const togglesRef = useRef<HTMLDivElement>(null)
@@ -72,10 +80,33 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     const observer = new ResizeObserver(updateLabels)
     observer.observe(toggles)
     return () => observer.disconnect()
-  }, [t])
+  }, [t, thinking])
+
+  /** 当前会话可见历史里是否已有图片；Pro 不接受图片输入 */
+  const sessionHasImage = () => {
+    const cache = useChatStore.getState().sessionCache
+    const session =
+      sessionId !== null && Object.hasOwn(cache, sessionId) ? cache[sessionId] : undefined
+    return session
+      ? getVisibleMessages(session).some(
+          (message) => message.role === 'user' && message.files.some((file) => file.isImage)
+        )
+      : false
+  }
+
+  const selectModel = (next: ChatModel) => {
+    setModel(next)
+    if (next === 'deepseek-v4-pro' && sessionHasImage()) {
+      showToast(t('proNoImage'))
+    }
+  }
 
   const acceptFiles = (files: File[]) => {
     if (files.length === 0 || useChatStore.getState().importingHistory || !ensureApiKey()) {
+      return
+    }
+    if (proModel && files.some((file) => file.type.startsWith('image/'))) {
+      showToast(t('proNoImage'))
       return
     }
     const error = addDraftFiles(sessionId, files, useSettings.getState().apiKey ?? '')
@@ -140,6 +171,14 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
     ) {
       return
     }
+    if (
+      proModel &&
+      (getDraft(sessionId).attachments.some((attachment) => attachment.isImage) ||
+        sessionHasImage())
+    ) {
+      showToast(t('proNoImage'))
+      return
+    }
     // 文本与上传完成态由提交动作读取最新快照，不使用上一次渲染的草稿。
     if (!ensureApiKey() || !sendMessage(sessionId)) {
       return
@@ -200,20 +239,79 @@ const Input = ({ sessionId }: { sessionId: string | null }) => {
         </div>
       </div>
       <div className={styles.functionRow}>
-        {/* 深度思考 / 智能搜索开关，tooltip 在按钮上方 */}
+        {/* 模型 / 深度思考及强度 / 智能搜索，tooltip 在按钮上方 */}
         <div ref={togglesRef} className={styles.toggles}>
-          <Tooltip content={t('deactivatedThinkTooltip')}>
-            <button
-              type="button"
-              className={clsx(styles.toggle, thinking && styles.selected)}
-              aria-label={t('thinkingSwitch')}
-              aria-pressed={thinking}
-              onClick={() => setThinking(!thinking)}
-            >
-              <IconThinkOutline14 />
-              <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
-            </button>
-          </Tooltip>
+          <Menu
+            options={[
+              {
+                key: 'flash',
+                label: t('modelFlash'),
+                icon: model === 'deepseek-flash' ? <IconCheckOutline16 /> : <span />,
+                onSelect: () => selectModel('deepseek-flash'),
+              },
+              {
+                key: 'pro',
+                label: t('modelPro'),
+                icon: model === 'deepseek-v4-pro' ? <IconCheckOutline16 /> : <span />,
+                onSelect: () => selectModel('deepseek-v4-pro'),
+              },
+            ]}
+          >
+            {({ open, toggle }) => (
+              <button
+                type="button"
+                className={clsx(styles.toggle, styles.modelToggle)}
+                aria-label={t('modelSwitch')}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={toggle}
+              >
+                <span className={styles.modelLabel}>
+                  {proModel ? t('modelPro') : t('modelFlash')}
+                </span>
+                <IconChevronDownOutline14 />
+              </button>
+            )}
+          </Menu>
+          <Menu
+            options={[
+              {
+                key: 'off',
+                label: t('thinkingOff'),
+                icon: !thinking ? <IconCheckOutline16 /> : <span />,
+                onSelect: () => setThinking(false),
+              },
+              ...(['low', 'high', 'max'] as const).map((value) => ({
+                key: value,
+                label:
+                  value === 'low'
+                    ? t('thinkingEffortLow')
+                    : value === 'max'
+                      ? t('thinkingEffortMax')
+                      : t('thinkingEffortHigh'),
+                icon: thinking && thinkingEffort === value ? <IconCheckOutline16 /> : <span />,
+                onSelect: () => {
+                  setThinking(true)
+                  setThinkingEffort(value)
+                },
+              })),
+            ]}
+          >
+            {({ open, toggle }) => (
+              <button
+                type="button"
+                className={clsx(styles.toggle, thinking && styles.selected)}
+                aria-label={t('thinkingSwitch')}
+                aria-haspopup="menu"
+                aria-expanded={open}
+                onClick={toggle}
+              >
+                <IconThinkOutline14 />
+                <span className={styles.toggleLabel}>{t('thinkingSwitch')}</span>
+                <IconChevronDownOutline14 />
+              </button>
+            )}
+          </Menu>
           <Tooltip content={t('deactivatedSearchTooltip')}>
             <button
               type="button"

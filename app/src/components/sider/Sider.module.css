@@ -198,12 +198,25 @@
   bottom: 0;
   left: 0;
   z-index: 800;
+  animation: drawer-in 0.18s var(--ds-ease-in-out);
 }
 
 .drawerMask {
   position: absolute;
   inset: 0;
   z-index: 799;
+}
+
+@keyframes drawer-in {
+  from {
+    transform: translateX(-100%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drawer {
+    animation: none;
+  }
 }
 
 .mobile {

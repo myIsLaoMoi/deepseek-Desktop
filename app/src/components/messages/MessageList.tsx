@@ -31,6 +31,10 @@ import styles from './MessageList.module.css'
 
 /** 距底部小于该值时视为在底部，流式内容增长时跟随 */
 const STICKY_THRESHOLD = 40
+/** 首屏渲染的消息条数；更早的消息在向上滚动时按同样数量追加 */
+const PAGE_SIZE = 40
+/** 滚动到距顶部小于该值时加载更早的消息 */
+const LOAD_EARLIER_THRESHOLD = 160
 const EMPTY_VERSIONS: MessageVersions = { ids: [], index: -1 }
 
 export const MessageList = ({
@@ -48,7 +52,23 @@ export const MessageList = ({
   const stickyRef = useRef(true)
   const scrollTopRef = useRef(0)
   const restoreScrollRef = useRef<{ messageId: string; top: number } | null>(null)
+  const earlierScrollRef = useRef<{ height: number; top: number } | null>(null)
+  const hasEarlierRef = useRef(false)
+  const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
   const messages = getVisibleMessages(session)
+  const visibleStart = Math.max(0, messages.length - visibleCount)
+  const visibleMessages = visibleStart === 0 ? messages : messages.slice(visibleStart)
+  hasEarlierRef.current = visibleStart > 0
+
+  /** 追加更早的消息前记录高度，布局完成后按差值保持当前阅读位置 */
+  const loadEarlier = useCallback(() => {
+    const el = scrollRef.current
+    if (!el) {
+      return
+    }
+    earlierScrollRef.current = { height: el.scrollHeight, top: el.scrollTop }
+    setVisibleCount((count) => count + PAGE_SIZE)
+  }, [])
   const [previousVersions, setPreviousVersions] = useState(() =>
     buildMessageVersions(session, new Map())
   )
@@ -80,6 +100,16 @@ export const MessageList = ({
     observer.observe(scroll)
     return () => observer.disconnect()
   }, [isMobile, scrollToBottom])
+
+  // 补载更早消息后按高度差还原滚动位置，让当前阅读内容停在原处。
+  useLayoutEffect(() => {
+    const anchor = earlierScrollRef.current
+    const scroll = scrollRef.current
+    if (anchor && scroll) {
+      earlierScrollRef.current = null
+      scroll.scrollTop = scroll.scrollHeight - anchor.height + anchor.top
+    }
+  }, [visibleCount])
 
   // 切换版本后将选择器留在原位置，避免回答长短变化导致操作区跳出视口。
   useLayoutEffect(() => {
@@ -133,11 +163,19 @@ export const MessageList = ({
       } else if (el.scrollTop < scrollTopRef.current) {
         stickyRef.current = false
       }
+      // 向上滑到接近顶部时补载更早消息；初始滚到底部是向下滚动，不会触发。
+      if (
+        el.scrollTop < LOAD_EARLIER_THRESHOLD &&
+        el.scrollTop < scrollTopRef.current &&
+        hasEarlierRef.current
+      ) {
+        loadEarlier()
+      }
       scrollTopRef.current = el.scrollTop
     }
     el.addEventListener('scroll', onScroll, { passive: true })
     return () => el.removeEventListener('scroll', onScroll)
-  }, [isMobile, scrollToBottom])
+  }, [isMobile, scrollToBottom, loadEarlier])
 
   const lastIndex = messages.length - 1
   const uploadRetryId = getUploadRetryId(messages, streaming)
@@ -146,15 +184,16 @@ export const MessageList = ({
       <div ref={isMobile ? undefined : scrollRef} className={styles.container}>
         <div ref={isMobile ? scrollRef : undefined} className={styles.scroll}>
           <div ref={contentRef} className={styles.column}>
-            {messages.map((message, index) =>
-              message.role === 'user' ? (
+            {visibleMessages.map((message, index) => {
+              const fullIndex = visibleStart + index
+              return message.role === 'user' ? (
                 <UserMessage
                   key={message.id}
                   sessionId={session.id}
                   message={message}
                   retryUploadId={uploadRetryId}
-                  isFirst={index === 0}
-                  isLast={index === lastIndex || index === lastIndex - 1}
+                  isFirst={fullIndex === 0}
+                  isLast={fullIndex === lastIndex || fullIndex === lastIndex - 1}
                   busy={streaming}
                   versions={versions.get(message.id) ?? EMPTY_VERSIONS}
                   onSelectVersion={selectVersion}
@@ -164,14 +203,14 @@ export const MessageList = ({
                   key={message.id}
                   sessionId={session.id}
                   message={message}
-                  isLast={index === lastIndex}
-                  streaming={streaming && index === lastIndex}
+                  isLast={fullIndex === lastIndex}
+                  streaming={streaming && fullIndex === lastIndex}
                   busy={streaming}
                   versions={versions.get(message.id) ?? EMPTY_VERSIONS}
                   onSelectVersion={selectVersion}
                 />
               )
-            )}
+            })}
           </div>
         </div>
         {footer}

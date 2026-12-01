@@ -1,0 +1,13 @@
+{
+  "appId": "io.github.mylao.deepseek",
+  "appName": "DeepSeek",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "StatusBar": {
+      "overlaysWebView": false
+    }
+  }
+}
